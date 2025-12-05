@@ -11,9 +11,7 @@
 
 namespace cxx_utils {
 
-// JSON schema constructor with explicit option flags to avoid std::optional
-// across FFI
-inline std::unique_ptr<xgrammar::Grammar> grammar_from_json_schema(
+inline std::unique_ptr<xgrammar::Grammar> grammar_from_json_schema_or_error(
     const std::string& schema,
     bool any_whitespace,
     bool has_indent,
@@ -24,31 +22,62 @@ inline std::unique_ptr<xgrammar::Grammar> grammar_from_json_schema(
     bool strict_mode,
     bool has_max_whitespace_cnt,
     int32_t max_whitespace_cnt,
-    bool print_converted_ebnf
+    bool print_converted_ebnf,
+    std::string* error_out
 ) {
-  std::optional<int> indent_opt = std::nullopt;
-  if (has_indent)
-    indent_opt = indent;
+    try {
+        std::optional<int> indent_opt = std::nullopt;
+        if (has_indent)
+            indent_opt = indent;
 
-  std::optional<std::pair<std::string, std::string>> separators_opt =
-      std::nullopt;
-  if (has_separators)
-    separators_opt = std::make_pair(separator_comma, separator_colon);
+        std::optional<std::pair<std::string, std::string>> separators_opt =
+            std::nullopt;
+        if (has_separators)
+            separators_opt = std::make_pair(separator_comma, separator_colon);
 
-  std::optional<int> max_whitespace_cnt_opt = std::nullopt;
-  if (has_max_whitespace_cnt)
-    max_whitespace_cnt_opt = static_cast<int>(max_whitespace_cnt);
+        std::optional<int> max_whitespace_cnt_opt = std::nullopt;
+        if (has_max_whitespace_cnt)
+            max_whitespace_cnt_opt = static_cast<int>(max_whitespace_cnt);
 
-  return std::make_unique<xgrammar::Grammar>(xgrammar::Grammar::FromJSONSchema(
-      schema,
-      any_whitespace,
-      indent_opt,
-      separators_opt,
-      strict_mode,
-      /* max_whitespace_cnt */ max_whitespace_cnt_opt,
-      print_converted_ebnf
-  ));
+        return std::make_unique<xgrammar::Grammar>(xgrammar::Grammar::FromJSONSchema(
+            schema,
+            any_whitespace,
+            indent_opt,
+            separators_opt,
+            strict_mode,
+            /* max_whitespace_cnt */ max_whitespace_cnt_opt,
+            print_converted_ebnf
+        ));
+    } catch (const std::exception& e) {
+        if (error_out) {
+            *error_out = e.what();
+        }
+        return nullptr;
+    }
 }
+
+inline std::unique_ptr<xgrammar::Grammar> grammar_from_ebnf_or_error(
+    const std::string& ebnf_string,
+    const std::string& root_rule_name,
+    std::string* error_out
+) {
+    try {
+        return std::make_unique<xgrammar::Grammar>(
+            xgrammar::Grammar::FromEBNF(ebnf_string, root_rule_name)
+        );
+    } catch (const std::exception& e) {
+        if (error_out) {
+            *error_out = e.what();
+        }
+        return nullptr;
+    }
+}
+
+
+
+
+
+
 
 inline std::unique_ptr<std::vector<xgrammar::Grammar>> new_grammar_vector() {
   return std::make_unique<std::vector<xgrammar::Grammar>>();

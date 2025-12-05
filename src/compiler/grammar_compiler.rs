@@ -1,12 +1,9 @@
 use autocxx::prelude::*;
 
 use crate::{
-    CxxUniquePtr,
-    FFIGrammarCompiler,
+    CxxUniquePtr, FFIGrammarCompiler,
     compiler::CompiledGrammar,
-    cxx_int,
-    cxx_longlong,
-    cxx_utils,
+    cxx_int, cxx_longlong, cxx_utils,
     grammar::{self, StructuralTagItem},
     tokenizer_info::TokenizerInfo,
 };
@@ -40,14 +37,13 @@ impl GrammarCompiler {
             cache_enabled,
             cxx_longlong(cache_limit_bytes as i64),
         );
-        Self { inner }
+        Self {
+            inner,
+        }
     }
 
-    /// Get `CompiledGrammar` from the specified JSON schema and format. The indent
-    /// and separators parameters follow the same convention as in serde_json's pretty printing
-    /// (mirroring Python's json.dumps()).
-    ///
-    /// Parameters
+    /// - `Ok(CompiledGrammar)` on success
+    /// - `Err(String)` when converting the JSON schema fails, with details about the parsing error.
     /// - `schema`: The schema string.
     /// - `any_whitespace`: Whether to allow any whitespace regardless of indent/separators.
     /// - `indent`: The number of spaces for indentation. If None, the output will be in one line.
@@ -65,33 +61,17 @@ impl GrammarCompiler {
         separators: Option<(impl AsRef<str>, impl AsRef<str>)>,
         strict_mode: bool,
         max_whitespace_cnt: Option<i32>,
-    ) -> CompiledGrammar {
-        cxx::let_cxx_string!(schema_cxx = schema);
-        let has_indent = indent.is_some();
-        let indent_i32: i32 = indent.unwrap_or(0);
-        let has_separators = separators.is_some();
-        let (sep_comma, sep_colon) = if let Some((comma, colon)) = separators {
-            (comma.as_ref().to_string(), colon.as_ref().to_string())
-        } else {
-            (String::new(), String::new())
-        };
-        cxx::let_cxx_string!(sep_comma_cxx = sep_comma.as_str());
-        cxx::let_cxx_string!(sep_colon_cxx = sep_colon.as_str());
-
-        let unique_ptr = cxx_utils::compiler_compile_json_schema(
-            self.inner.as_mut().expect("GrammarCompiler inner is null"),
-            &schema_cxx,
+    ) -> Result<CompiledGrammar, String> {
+        let grammar = grammar::Grammar::from_json_schema(
+            schema,
             any_whitespace,
-            has_indent,
-            cxx_int(indent_i32),
-            has_separators,
-            &sep_comma_cxx,
-            &sep_colon_cxx,
+            indent,
+            separators,
             strict_mode,
-            max_whitespace_cnt.is_some(),
-            cxx_int(max_whitespace_cnt.unwrap_or(0)),
-        );
-        CompiledGrammar::from_unique_ptr(unique_ptr)
+            max_whitespace_cnt,
+            false, // print_converted_ebnf
+        )?;
+        Ok(self.compile_grammar(&grammar))
     }
 
     /// Get `CompiledGrammar` from the standard JSON.
@@ -190,32 +170,46 @@ impl GrammarCompiler {
     /// Parameters
     /// - `ebnf_string`: The grammar string in EBNF format.
     /// - `root_rule_name`: The name of the root rule in the grammar.
+    ///
+    /// Returns
+    /// - `Ok(CompiledGrammar)` on success
+    /// - `Err(String)` when converting the EBNF fails, with details about the parsing error.
     pub fn compile_grammar_from_ebnf(
         &mut self,
         ebnf_string: &str,
         root_rule_name: &str,
-    ) -> CompiledGrammar {
-        let grammar = grammar::Grammar::from_ebnf(ebnf_string, root_rule_name);
-        self.compile_grammar(&grammar)
+    ) -> Result<CompiledGrammar, String> {
+        let grammar = grammar::Grammar::from_ebnf(ebnf_string, root_rule_name)?;
+        Ok(self.compile_grammar(&grammar))
     }
 
     /// Clear all cached compiled grammars.
     pub fn clear_cache(&mut self) {
-        self.inner.as_mut().expect("GrammarCompiler inner is null").ClearCache();
+        self.inner
+            .as_mut()
+            .expect("GrammarCompiler inner is null")
+            .ClearCache();
     }
 
     /// The approximate memory usage of the cache in bytes.
     pub fn get_cache_size_bytes(&self) -> i64 {
-        self.inner.as_ref().expect("GrammarCompiler inner is null").GetCacheSizeBytes().into()
+        self.inner
+            .as_ref()
+            .expect("GrammarCompiler inner is null")
+            .GetCacheSizeBytes()
+            .into()
     }
 
     /// The maximum memory usage for the cache in bytes. Returns -1 if unlimited.
     pub fn cache_limit_bytes(&self) -> i64 {
-        self.inner.as_ref().expect("GrammarCompiler inner is null").CacheLimitBytes().into()
+        self.inner
+            .as_ref()
+            .expect("GrammarCompiler inner is null")
+            .CacheLimitBytes()
+            .into()
     }
 }
 
 impl Drop for GrammarCompiler {
-    fn drop(&mut self) {
-    }
+    fn drop(&mut self) {}
 }

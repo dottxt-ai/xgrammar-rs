@@ -49,7 +49,8 @@ include_cpp! {
     generate!("cxx_utils::structural_tag_vec_push")
 
     // cxx_utils/grammar.hpp
-    generate!("cxx_utils::grammar_from_json_schema")
+    generate!("cxx_utils::grammar_from_json_schema_or_error")
+    generate!("cxx_utils::grammar_from_ebnf_or_error")
     generate!("cxx_utils::grammar_from_structural_tag")
     generate!("cxx_utils::new_grammar_vector")
     generate!("cxx_utils::grammar_vec_reserve")

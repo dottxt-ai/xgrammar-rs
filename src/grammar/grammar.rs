@@ -39,19 +39,26 @@ impl Grammar {
     /// - `root_rule_name`: The name of the root rule in the grammar (default: "root").
     ///
     /// # Returns
-    /// The constructed grammar.
-    ///
-    /// # Panics
-    /// When converting the EBNF fails, with details about the parsing error.
+    /// - `Ok(Grammar)` on success
+    /// - `Err(String)` when converting the EBNF fails, with details about the parsing error.
     pub fn from_ebnf(
         ebnf_string: &str,
         root_rule_name: &str,
-    ) -> Self {
+    ) -> Result<Self, String> {
         cxx::let_cxx_string!(ebnf_cxx = ebnf_string);
         cxx::let_cxx_string!(root_rule_name_cxx = root_rule_name);
-        let ffi_ptr =
-            FFIGrammar::FromEBNF(&ebnf_cxx, &root_rule_name_cxx).within_unique_ptr();
-        Self { inner: ffi_ptr }
+        cxx::let_cxx_string!(error_out_cxx = "");
+        let unique_ptr = unsafe {
+            cxx_utils::grammar_from_ebnf_or_error(
+                &ebnf_cxx,
+                &root_rule_name_cxx,
+                error_out_cxx.as_mut().get_unchecked_mut(),
+            )
+        };
+        if unique_ptr.is_null() {
+            return Err(error_out_cxx.to_string());
+        }
+        Ok(Self { inner: unique_ptr })
     }
 
     /// Construct a grammar from JSON schema.
@@ -88,10 +95,8 @@ impl Grammar {
     ///   For debugging purposes.
     ///
     /// # Returns
-    /// The constructed grammar.
-    ///
-    /// # Panics
-    /// When converting the JSON schema fails, with details about the parsing error.
+    /// - `Ok(Grammar)` on success
+    /// - `Err(String)` when converting the JSON schema fails, with details about the parsing error.
     pub fn from_json_schema(
         schema: &str,
         any_whitespace: bool,
@@ -100,7 +105,7 @@ impl Grammar {
         strict_mode: bool,
         max_whitespace_cnt: Option<i32>,
         print_converted_ebnf: bool,
-    ) -> Self {
+    ) -> Result<Self, String> {
         cxx::let_cxx_string!(schema_cxx = schema);
         let has_indent = indent.is_some();
         let indent_i32: i32 = indent.unwrap_or(0) as i32;
@@ -121,20 +126,27 @@ impl Grammar {
         let max_whitespace_cnt_i32: i32 = max_whitespace_cnt.unwrap_or(0);
         cxx::let_cxx_string!(separator_comma_cxx = separator_comma.as_str());
         cxx::let_cxx_string!(separator_colon_cxx = separator_colon.as_str());
-        let ffi_ptr = cxx_utils::grammar_from_json_schema(
-            &schema_cxx,
-            any_whitespace,
-            has_indent,
-            indent_i32,
-            has_separators,
-            &separator_comma_cxx,
-            &separator_colon_cxx,
-            strict_mode,
-            has_max_whitespace_cnt,
-            max_whitespace_cnt_i32,
-            print_converted_ebnf,
-        );
-        Self { inner: ffi_ptr }
+        cxx::let_cxx_string!(error_out_cxx = "");
+        let unique_ptr = unsafe {
+            cxx_utils::grammar_from_json_schema_or_error(
+                &schema_cxx,
+                any_whitespace,
+                has_indent,
+                indent_i32,
+                has_separators,
+                &separator_comma_cxx,
+                &separator_colon_cxx,
+                strict_mode,
+                has_max_whitespace_cnt,
+                max_whitespace_cnt_i32,
+                print_converted_ebnf,
+                error_out_cxx.as_mut().get_unchecked_mut(),
+            )
+        };
+        if unique_ptr.is_null() {
+            return Err(error_out_cxx.to_string());
+        }
+        Ok(Self { inner: unique_ptr })
     }
 
     /// Create a grammar from a regular expression string.
